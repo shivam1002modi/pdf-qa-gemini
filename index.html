@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Q&A with Gemini</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom scrollbar for a cleaner look */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+        .prose-styles {
+            color: #334155;
+        }
+        .prose-styles h1 { font-size: 1.5rem; font-weight: 600; margin-bottom: 0.5rem; }
+        .prose-styles h2 { font-size: 1.25rem; font-weight: 600; margin-bottom: 0.5rem; }
+        .prose-styles p { margin-bottom: 1rem; line-height: 1.6; }
+        .prose-styles ul { list-style-position: inside; margin-left: 1.5rem; margin-bottom: 1rem; }
+        .prose-styles li { margin-bottom: 0.5rem; }
+        .prose-styles strong { font-weight: 600; }
+        .prose-styles a { color: #2563eb; text-decoration: none; }
+        .prose-styles a:hover { text-decoration: underline; }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 flex items-center justify-center min-h-screen p-4">
+
+    <div class="w-full max-w-4xl bg-white rounded-2xl shadow-2xl flex flex-col md:flex-row overflow-hidden" style="height: 90vh;">
+
+        <!-- Left Panel: Controls & Upload -->
+        <div class="w-full md:w-1/3 bg-slate-50 border-r border-slate-200 p-6 flex flex-col space-y-6 overflow-y-auto">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-900">PDF Q&A System</h1>
+                <p class="text-sm text-slate-500 mt-1">Powered by Gemini 2.5 Flash</p>
+            </div>
+
+            <!-- API Key Input -->
+            <div>
+                <label for="apiKey" class="text-sm font-medium text-slate-700">Google AI API Key</label>
+                <input type="password" id="apiKey" placeholder="Enter your API Key" class="mt-1 block w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-sm shadow-sm placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500">
+                <p class="text-xs text-slate-500 mt-1">Your key is used only for this session and not stored.</p>
+            </div>
+
+            <!-- PDF Upload -->
+            <div>
+                <label for="pdfUpload" class="text-sm font-medium text-slate-700">1. Upload your PDF</label>
+                <div class="mt-1">
+                    <input type="file" id="pdfUpload" accept=".pdf" class="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 transition-colors">
+                </div>
+            </div>
+
+            <!-- Status Display -->
+            <div id="status" class="text-sm text-slate-600 bg-slate-100 p-3 rounded-md hidden"></div>
+
+            <!-- Q&A Section -->
+            <div id="qaSection" class="hidden flex-grow flex flex-col space-y-4">
+                 <div>
+                    <label for="question" class="text-sm font-medium text-slate-700">2. Ask a question</label>
+                    <textarea id="question" rows="4" placeholder="e.g., What is the main conclusion of this document?" class="mt-1 block w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-sm shadow-sm placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"></textarea>
+                </div>
+                <button id="askButton" class="w-full bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-all duration-200 ease-in-out disabled:bg-slate-400 disabled:cursor-not-allowed flex items-center justify-center">
+                    <svg id="button-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.59a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+                    <span id="button-text">Ask Gemini</span>
+                </button>
+            </div>
+             <div class="mt-auto pt-4 text-center text-xs text-slate-400">
+                Inspired by your Colab script.
+            </div>
+        </div>
+
+        <!-- Right Panel: Answer Display -->
+        <div class="w-full md:w-2/3 p-6 flex flex-col bg-slate-100 overflow-y-auto">
+            <h2 class="text-lg font-semibold text-slate-800 mb-4">Answer</h2>
+            <div id="answer" class="bg-white p-6 rounded-lg shadow-inner text-slate-600 flex-grow prose-styles overflow-y-auto">
+                <div id="placeholder" class="flex flex-col items-center justify-center h-full text-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="text-slate-300 mb-4"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path></svg>
+                    <h3 class="font-semibold text-slate-500">Your answer will appear here</h3>
+                    <p class="text-sm text-slate-400">Please upload a PDF and ask a question.</p>
+                </div>
+                <div id="loading" class="hidden flex flex-col items-center justify-center h-full text-center">
+                    <div class="loader ease-linear rounded-full border-4 border-t-4 border-slate-200 h-12 w-12 mb-4 animate-spin" style="border-top-color: #3b82f6;"></div>
+                     <h3 class="font-semibold text-slate-500">Gemini is thinking...</h3>
+                    <p class="text-sm text-slate-400">Please wait while I analyze the document.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configure PDF.js worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.worker.min.js`;
+
+        const pdfUpload = document.getElementById('pdfUpload');
+        const questionInput = document.getElementById('question');
+        const askButton = document.getElementById('askButton');
+        const answerDiv = document.getElementById('answer');
+        const statusDiv = document.getElementById('status');
+        const qaSection = document.getElementById('qaSection');
+        const apiKeyInput = document.getElementById('apiKey');
+        const placeholder = document.getElementById('placeholder');
+        const loading = document.getElementById('loading');
+        const buttonText = document.getElementById('button-text');
+        const buttonIcon = document.getElementById('button-icon');
+
+        let pdfText = '';
+
+        // Handle PDF file upload
+        pdfUpload.addEventListener('change', async (event) => {
+            const file = event.target.files[0];
+            if (!file || file.type !== 'application/pdf') {
+                updateStatus('Please select a valid PDF file.', 'error');
+                return;
+            }
+
+            qaSection.classList.add('hidden');
+            pdfText = '';
+            updateStatus('🔍 Extracting text from PDF...', 'loading');
+
+            try {
+                const reader = new FileReader();
+                reader.onload = async (e) => {
+                    const typedarray = new Uint8Array(e.target.result);
+                    const pdf = await pdfjsLib.getDocument(typedarray).promise;
+                    let textContent = '';
+
+                    for (let i = 1; i <= pdf.numPages; i++) {
+                        const page = await pdf.getPage(i);
+                        const text = await page.getTextContent();
+                        textContent += text.items.map(s => s.str).join(' ') + '\n';
+                    }
+                    
+                    pdfText = textContent.trim();
+                    if (pdfText) {
+                        updateStatus(`✅ Extracted ${pdfText.length.toLocaleString()} characters from "${file.name}".`, 'success');
+                        qaSection.classList.remove('hidden');
+                        questionInput.focus();
+                    } else {
+                        updateStatus('❌ Could not extract text. The PDF might be image-based or protected.', 'error');
+                    }
+                };
+                reader.readAsArrayBuffer(file);
+            } catch (error) {
+                console.error('Error processing PDF:', error);
+                updateStatus(`❌ Error processing PDF: ${error.message}`, 'error');
+            }
+        });
+        
+        // Handle "Ask" button click
+        askButton.addEventListener('click', async () => {
+            const question = questionInput.value.trim();
+            const apiKey = apiKeyInput.value.trim();
+
+            if (!apiKey) {
+                updateStatus('Please enter your Google AI API Key.', 'error');
+                apiKeyInput.focus();
+                return;
+            }
+            if (!pdfText) {
+                updateStatus('Please upload and process a PDF first.', 'error');
+                return;
+            }
+            if (!question) {
+                updateStatus('Please enter a question.', 'error');
+                questionInput.focus();
+                return;
+            }
+
+            await callGeminiAPI(apiKey, question);
+        });
+        
+        // Call Gemini API
+        async function callGeminiAPI(apiKey, question) {
+            setLoadingState(true);
+
+            // Using gemini-2.5-flash-preview-05-20 as a robust and available model
+            const model = 'gemini-2.5-flash-preview-05-20';
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+            const systemPrompt = `You are a helpful assistant that answers questions about PDF documents.
+You will be given the text content of a PDF document and a question.
+Your task is to answer the question based *only* on the provided text.
+If the answer is not found in the document, you must state: "I cannot find the answer in the provided document."
+Be concise and helpful in your response.`;
+            
+            // Limit text to avoid exceeding token limits, prioritizing the start of the document
+            const maxTextLength = 8000;
+            const truncatedPdfText = pdfText.substring(0, maxTextLength);
+
+            const payload = {
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+                contents: [{
+                    parts: [{
+                        text: `PDF_CONTENT: "${truncatedPdfText}"\n\nQUESTION: "${question}"`
+                    }]
+                }]
+            };
+
+            try {
+                // Exponential backoff for retries
+                let response;
+                let attempts = 0;
+                const maxAttempts = 5;
+                let delay = 1000;
+
+                while (attempts < maxAttempts) {
+                    response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.ok) {
+                        break; // Success
+                    }
+                    
+                    if (response.status === 429 || response.status >= 500) {
+                        // Throttling or server error, retry with backoff
+                        console.warn(`Attempt ${attempts + 1} failed with status ${response.status}. Retrying in ${delay / 1000}s...`);
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2; // Double the delay for the next retry
+                        attempts++;
+                    } else {
+                        // Other client-side error, don't retry
+                        const errorData = await response.json();
+                        throw new Error(`API Error: ${errorData.error.message} (Status: ${response.status})`);
+                    }
+                }
+
+                if (!response.ok) {
+                    throw new Error(`API call failed after ${maxAttempts} attempts.`);
+                }
+
+                const result = await response.json();
+                
+                if (result.candidates && result.candidates[0].content && result.candidates[0].content.parts[0].text) {
+                    const generatedText = result.candidates[0].content.parts[0].text;
+                    renderAnswer(generatedText);
+                } else {
+                    let errorMessage = "Received an unexpected response structure from the API.";
+                    if (result.promptFeedback && result.promptFeedback.blockReason) {
+                        errorMessage = `Your request was blocked. Reason: ${result.promptFeedback.blockReason}.`;
+                        if(result.promptFeedback.blockReason === 'SAFETY'){
+                             errorMessage += ` Please check the safety ratings: ${JSON.stringify(result.promptFeedback.safetyRatings)}`;
+                        }
+                    }
+                    throw new Error(errorMessage);
+                }
+            } catch (error) {
+                console.error("Error calling Gemini API:", error);
+                renderAnswer(`**Error:** ${error.message}`);
+            } finally {
+                setLoadingState(false);
+            }
+        }
+
+        // Helper function to update status messages
+        function updateStatus(message, type) {
+            statusDiv.textContent = message;
+            statusDiv.className = 'text-sm p-3 rounded-md'; // Reset classes
+            switch (type) {
+                case 'success':
+                    statusDiv.classList.add('bg-green-100', 'text-green-800');
+                    break;
+                case 'error':
+                    statusDiv.classList.add('bg-red-100', 'text-red-800');
+                    break;
+                case 'loading':
+                    statusDiv.classList.add('bg-blue-100', 'text-blue-800');
+                    break;
+                default:
+                     statusDiv.classList.add('bg-slate-100', 'text-slate-600');
+            }
+             statusDiv.classList.remove('hidden');
+        }
+
+        // Helper to manage loading state
+        function setLoadingState(isLoading) {
+            if (isLoading) {
+                askButton.disabled = true;
+                placeholder.classList.add('hidden');
+                loading.classList.remove('hidden');
+                answerDiv.innerHTML = ''; // Clear previous answer
+                answerDiv.appendChild(loading);
+                buttonText.textContent = "Processing...";
+                buttonIcon.classList.add('animate-spin');
+            } else {
+                askButton.disabled = false;
+                loading.classList.add('hidden');
+                buttonText.textContent = "Ask Gemini";
+                buttonIcon.classList.remove('animate-spin');
+            }
+        }
+        
+        // Simple Markdown to HTML renderer
+        function renderAnswer(text) {
+            placeholder.classList.add('hidden');
+            loading.classList.add('hidden');
+            
+            // Basic Markdown transformations
+            let html = text
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') // Bold
+                .replace(/\*(.*?)\*/g, '<em>$1</em>')       // Italic
+                .replace(/`([^`]+)`/g, '<code class="bg-slate-100 text-red-600 rounded px-1 py-0.5">$1</code>') // Inline code
+                .replace(/^(#{1,6})\s(.*)/gm, (match, hashes, content) => { // Headers
+                    const level = hashes.length;
+                    return `<h${level} class="font-bold mt-4 mb-2">${content}</h${level}>`;
+                })
+                .replace(/^\s*[-*+]\s+(.*)/gm, '<ul><li>$1</li></ul>') // Unordered lists
+                .replace(/<\/ul>\s*<ul>/g, '') // Merge consecutive lists
+                .replace(/\n/g, '<br>'); // Line breaks
+
+            answerDiv.innerHTML = `<div class="prose-styles">${html}</div>`;
+        }
+
+    </script>
+</body>
+</html>
